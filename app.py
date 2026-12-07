@@ -58,6 +58,11 @@ def home(): return send_from_directory("static", "home.html")
 def quiz_page(slug): return send_from_directory("static", "quiz.html")
 @app.route("/admin")
 def admin_page(): return send_from_directory("static", "admin.html")
+@app.route("/reply")
+def reply_page(): return send_from_directory("static", "reply.html")
+@app.route("/Nayan")
+@app.route("/nayan")
+def nayan_page(): return send_from_directory("static", "nayan.html")
 
 # ---------- public API ----------
 def quiz_by_slug(slug): return one(T("quizzes").select("*").eq("slug", slug))
@@ -263,11 +268,67 @@ def mark(mid):
 def del_msg(mid):
     T("messages").delete().eq("id", mid).execute(); return jsonify(ok=True)
 
+# ---------- /reply inbox (public messages, Nayan replies at /Nayan) ----------
+SENDS = {}
+def inbox_json(m, admin=False):
+    out = {k: m[k] for k in ("id", "name", "body", "reply", "replied_at", "created_at")}
+    if admin: out["is_read"] = bool(m["is_read"])
+    return out
+
+@app.post("/api/reply")
+def reply_send():
+    ip, t = request.remote_addr, time.time()
+    recent = [x for x in SENDS.get(ip, []) if t - x < 600]
+    if len(recent) >= 10: return err("You're sending a lot. Please wait a few minutes.", 429)
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "").strip()[:80]
+    body = str(data.get("body") or "").strip()
+    if not name: return err("Please enter your name")
+    if not body: return err("Write a message first")
+    if len(body) > 1000: return err("Message is too long (max 1000 characters)")
+    token = secrets.token_urlsafe(18)
+    T("inbox").insert({"token": token, "name": name, "body": body, "created_at": now()}).execute()
+    SENDS[ip] = recent + [t]
+    return jsonify(ok=True, token=token)
+
+@app.post("/api/reply/mine")
+def reply_mine():
+    toks = [str(x)[:64] for x in ((request.get_json(silent=True) or {}).get("tokens") or []) if x][:50]
+    if not toks: return jsonify([])
+    data = rows(T("inbox").select("*").in_("token", toks).order("created_at", desc=True))
+    return jsonify([inbox_json(m) for m in data])
+
+@app.get("/api/admin/inbox")
+@admin_only
+def inbox_list():
+    data = rows(T("inbox").select("*").order("created_at", desc=True).limit(1000))
+    return jsonify([inbox_json(m, True) for m in data])
+
+@app.post("/api/admin/inbox/<int:mid>/reply")
+@admin_only
+def inbox_reply(mid):
+    text = str((request.get_json(silent=True) or {}).get("reply") or "").strip()
+    if len(text) > 2000: return err("Reply is too long (max 2000 characters)")
+    f = {"reply": text or None, "replied_at": now() if text else None, "is_read": 1}
+    if not T("inbox").update(f).eq("id", mid).execute().data: return err("Message not found", 404)
+    return jsonify(ok=True)
+
+@app.patch("/api/admin/inbox/<int:mid>")
+@admin_only
+def inbox_mark(mid):
+    T("inbox").update({"is_read": int(bool((request.get_json(silent=True) or {}).get("is_read")))}).eq("id", mid).execute()
+    return jsonify(ok=True)
+
+@app.delete("/api/admin/inbox/<int:mid>")
+@admin_only
+def inbox_del(mid):
+    T("inbox").delete().eq("id", mid).execute(); return jsonify(ok=True)
+
 @app.after_request
 def headers(r):
     r.headers["X-Content-Type-Options"] = "nosniff"; r.headers["X-Frame-Options"] = "DENY"
     r.headers["Referrer-Policy"] = "same-origin"
-    if request.path.startswith("/api/admin") or request.path == "/admin": r.headers["Cache-Control"] = "no-store"
+    if request.path.startswith(("/api/admin", "/api/reply")) or request.path in ("/admin", "/Nayan", "/nayan"): r.headers["Cache-Control"] = "no-store"
     return r
 
 if __name__ == "__main__":

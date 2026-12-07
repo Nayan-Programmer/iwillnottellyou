@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Message Nayan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/theme.js"></script></head>
+<body><main class="wrap" style="padding-top:9vh">
+<h1>Message Nayan</h1><p class="mu">Type your name and your message. Nayan reads every one, and replies show up below on this device.</p>
+<div class="card stack fade" id="form">
+  <div><label for="nm">Your name</label><input id="nm" maxlength="80" autocomplete="name" placeholder="Your name"></div>
+  <div><label for="mb">Message</label><textarea id="mb" maxlength="1000" placeholder="Write your message"></textarea><p class="mu sm" style="margin:4px 0 0;text-align:right"><span id="ct">0</span>/1000</p></div>
+  <p class="err" id="e" role="alert"></p>
+  <button class="btn p" id="sd">Send message</button>
+</div>
+<div id="mine" style="margin-top:28px"></div>
+</main>
+<script>
+var KEY='nayan_reply_tokens';
+function toks(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return[]}}
+function addTok(t){try{var a=toks();a.unshift(t);localStorage.setItem(KEY,JSON.stringify(a.slice(0,50)))}catch(e){}}
+function fmt(s){return new Date(s).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}
+var nm=document.getElementById('nm'),mb=document.getElementById('mb'),E=document.getElementById('e'),sd=document.getElementById('sd');
+try{nm.value=localStorage.getItem('nayan_reply_name')||''}catch(e){}
+mb.oninput=function(){document.getElementById('ct').textContent=mb.value.length};
+sd.onclick=async function(){var n=nm.value.trim(),b=mb.value.trim();E.textContent='';
+  if(!n){E.textContent='Enter your name first.';return nm.focus()}
+  if(!b){E.textContent='Write a message first.';return mb.focus()}
+  sd.disabled=true;sd.textContent='Sending...';
+  try{var r=await api('/api/reply',{method:'POST',body:{name:n,body:b}});addTok(r.token);try{localStorage.setItem('nayan_reply_name',n)}catch(e){}
+    mb.value='';document.getElementById('ct').textContent='0';toastMsg('Message sent. Nayan will see it.');loadMine()}
+  catch(e){E.textContent=e.message}
+  sd.disabled=false;sd.textContent='Send message'};
+function toastMsg(t){var d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},2400)}
+async function loadMine(){var t=toks(),el=document.getElementById('mine');if(!t.length){el.innerHTML='';return}
+  try{var m=await api('/api/reply/mine',{method:'POST',body:{tokens:t}})}catch(e){return}
+  if(!m.length){el.innerHTML='';return}
+  el.innerHTML='<div class="row sp" style="margin-bottom:10px"><h2 style="margin:0">Your messages</h2><button class="btn s" onclick="loadMine()">Refresh</button></div><div class="stack">'+m.map(function(x){
+    return'<div class="card fade"><div class="mu sm">'+esc(x.name)+', '+fmt(x.created_at)+'</div><p style="margin:8px 0 0;white-space:pre-wrap">'+esc(x.body)+'</p>'+
+    (x.reply?'<div class="nreply"><b>Nayan replied</b> <span class="mu sm">'+fmt(x.replied_at)+'</span><p style="margin:6px 0 0;white-space:pre-wrap">'+esc(x.reply)+'</p></div>':'<p class="mu sm" style="margin:10px 0 0">No reply yet.</p>')+'</div>'}).join('')+'</div>'}
+loadMine();
+</script></body></html>

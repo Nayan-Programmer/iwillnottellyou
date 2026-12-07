@@ -1,5 +1,6 @@
 # Nayan Quiz
 Flask + Supabase. Share a quiz link, collect answers, read them at `/admin`.
+Anyone can message Nayan at `/reply` (name + message); Nayan reads and replies at `/Nayan` with the admin password.
 Quizzes, questions, responses, answers and Nayan messages are stored in your Supabase project.
 
 ## 1. Supabase
@@ -24,6 +25,11 @@ Quizzes, questions, responses, answers and Nayan messages are stored in your Sup
 ## 4. Deploy (Render / Railway / Fly)
 Build: `pip install -r requirements.txt`. Start: `gunicorn app:app --workers 2 --bind 0.0.0.0:$PORT`.
 Add the env vars above. No disk is needed because data lives in Supabase.
+
+## Message pages
+- `/reply` — public. Type your name and a message. Nayan's replies appear below on the same device/browser.
+- `/Nayan` (or `/nayan`) — sign in with `ADMIN_PASSWORD`. Filter All / Unread / Needs reply / Replied, reply, edit or remove a reply, mark read/unread, delete.
+- Already set up Supabase before this update? Run `supabase_schema.sql` again: it only adds the new `inbox` table, existing data is untouched.
 
 ## Notes
 - `test_flow.py` runs the full flow against the Supabase project in your env vars and leaves a test quiz called "Friends" behind. Use a separate test project, not production.

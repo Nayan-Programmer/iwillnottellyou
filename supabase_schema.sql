@@ -18,6 +18,12 @@ CREATE TABLE IF NOT EXISTS messages(
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, quiz_id BIGINT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
   response_id TEXT REFERENCES responses(id) ON DELETE SET NULL, name TEXT DEFAULT '',
   body TEXT NOT NULL, is_read INTEGER DEFAULT 0, created_at TEXT NOT NULL);
+-- /reply page messages; Nayan answers them at /Nayan. token lets the sender see the reply.
+CREATE TABLE IF NOT EXISTS inbox(
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, token TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+  body TEXT NOT NULL, reply TEXT, replied_at TEXT, is_read INTEGER DEFAULT 0, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_inbox ON inbox(created_at);
+ALTER TABLE inbox ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS ix_q ON questions(quiz_id, position);
 CREATE INDEX IF NOT EXISTS ix_r ON responses(quiz_id, created_at);
 CREATE INDEX IF NOT EXISTS ix_a ON answers(response_id);
