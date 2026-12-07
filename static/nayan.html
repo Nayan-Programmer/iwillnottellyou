@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nayan inbox</title><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/theme.js"></script></head>
+<body><main class="wrap" id="app"><div class="skel" style="margin-top:12vh"></div></main>
+<script>
+var app=document.getElementById('app'),MS=[],FILTER='all',OPEN=null;
+function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},2200)}
+function fmt(s){return new Date(s).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}
+async function boot(){try{var m=await api('/api/admin/me');m.admin?load():login()}catch(e){app.innerHTML='<div class="empty" style="margin-top:12vh">'+esc(e.message)+'</div>'}}
+function login(){app.innerHTML='<div class="card stack fade" style="max-width:380px;margin:12vh auto 0"><h1 style="font-size:1.8rem">Nayan inbox</h1><p class="mu" style="margin:0">Enter the admin password to read and reply to messages.</p><div><label for="pw">Admin password</label><input id="pw" type="password" autocomplete="current-password"></div><p class="err" id="e" role="alert"></p><button class="btn p" id="go">Open inbox</button></div>';
+  var go=async function(){try{await api('/api/admin/login',{method:'POST',body:{password:document.getElementById('pw').value}});load()}catch(e){document.getElementById('e').textContent=e.message}};
+  document.getElementById('go').onclick=go;document.getElementById('pw').onkeydown=function(e){if(e.key=='Enter')go()};document.getElementById('pw').focus()}
+async function guard(f){try{return await f()}catch(e){if(e.status==401)return login();toast(e.message)}}
+async function load(){await guard(async function(){MS=await api('/api/admin/inbox');draw()})}
+function draw(){var un=MS.filter(function(m){return!m.is_read}).length,wait=MS.filter(function(m){return!m.reply}).length;
+  var list=MS.filter(function(m){return FILTER=='all'||(FILTER=='unread'&&!m.is_read)||(FILTER=='todo'&&!m.reply)||(FILTER=='done'&&m.reply)});
+  app.innerHTML='<div class="row sp" style="margin-top:36px"><h1 style="margin:0;font-size:2rem">Nayan inbox</h1><div class="row"><button class="btn" onclick="load()">Refresh</button><button class="btn" onclick="out()">Sign out</button></div></div>'+
+  '<div class="row" style="margin:6px 0 0"><span class="mu sm">Share this link so people can message you:</span><input readonly value="'+esc(location.origin+'/reply')+'" class="grow" style="max-width:320px" onfocus="this.select()"><button class="btn s" onclick="cp()">Copy</button></div>'+
+  '<div class="tabs" role="tablist">'+[['all','All ('+MS.length+')'],['unread','Unread'+(un?' <span class="pill new">'+un+'</span>':'')],['todo','Needs reply ('+wait+')'],['done','Replied']].map(function(t){return'<button class="tab'+(FILTER==t[0]?' on':'')+'" onclick="FILTER=\''+t[0]+'\';draw()">'+t[1]+'</button>'}).join('')+'</div>'+
+  (list.length?'<div class="stack fade">'+list.map(card).join('')+'</div>':'<div class="empty">'+(MS.length?'Nothing in this view.':'No messages yet. Share the /reply link to get some.')+'</div>');
+  if(OPEN!=null){var t=document.getElementById('r'+OPEN);if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}}}
+function card(m){var editing=OPEN==m.id;
+  return'<div class="card msg'+(m.is_read?'':' unread')+'"><div class="row sp"><div><b>'+esc(m.name)+'</b> '+(m.is_read?'':'<span class="pill new">New</span>')+(m.reply?' <span class="pill">Replied</span>':'')+'<div class="mu sm">'+fmt(m.created_at)+'</div></div>'+
+  '<div class="row"><button class="btn s" onclick="rd('+m.id+','+m.is_read+')">Mark as '+(m.is_read?'unread':'read')+'</button><button class="btn s d" onclick="dm('+m.id+')">Delete</button></div></div>'+
+  '<p style="margin:12px 0 0;white-space:pre-wrap">'+esc(m.body)+'</p>'+
+  (editing?'<div class="stack" style="margin-top:14px"><textarea id="r'+m.id+'" maxlength="2000" placeholder="Write your reply to '+esc(m.name)+'">'+esc(m.reply||'')+'</textarea><div class="row" style="justify-content:flex-end"><button class="btn" onclick="OPEN=null;draw()">Cancel</button>'+(m.reply?'<button class="btn d" onclick="send('+m.id+',true)">Remove reply</button>':'')+'<button class="btn p" id="sv'+m.id+'" onclick="send('+m.id+')">Send reply</button></div></div>':
+  (m.reply?'<div class="nreply"><b>Your reply</b> <span class="mu sm">'+fmt(m.replied_at)+'</span><p style="margin:6px 0 0;white-space:pre-wrap">'+esc(m.reply)+'</p></div><button class="btn s" style="margin-top:10px" onclick="openR('+m.id+')">Edit reply</button>':
+  '<button class="btn p s" style="margin-top:14px" onclick="openR('+m.id+')">Reply</button>'))+'</div>'}
+function openR(id){OPEN=id;var m=MS.find(function(x){return x.id==id});if(m&&!m.is_read){m.is_read=true;api('/api/admin/inbox/'+id,{method:'PATCH',body:{is_read:true}}).catch(function(){})}draw()}
+async function send(id,remove){var t=remove?'':document.getElementById('r'+id).value.trim();if(!remove&&!t)return toast('Write a reply first');
+  if(remove&&!confirm('Remove your reply? The sender will no longer see it.'))return;
+  var b=document.getElementById('sv'+id);if(b){b.disabled=true;b.textContent='Sending...'}
+  await guard(async function(){await api('/api/admin/inbox/'+id+'/reply',{method:'POST',body:{reply:t}});OPEN=null;MS=await api('/api/admin/inbox');draw();toast(remove?'Reply removed':'Reply sent')});
+  if(b&&document.body.contains(b)){b.disabled=false;b.textContent='Send reply'}}
+async function rd(id,was){await guard(async function(){await api('/api/admin/inbox/'+id,{method:'PATCH',body:{is_read:!was}});MS=await api('/api/admin/inbox');draw()})}
+async function dm(id){if(!confirm('Delete this message? This cannot be undone.'))return;await guard(async function(){await api('/api/admin/inbox/'+id,{method:'DELETE'});if(OPEN==id)OPEN=null;MS=await api('/api/admin/inbox');draw();toast('Message deleted')})}
+async function out(){await api('/api/admin/logout',{method:'POST'});login()}
+function cp(){var t=location.origin+'/reply';(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast('Link copied')},function(){toast('Select the link and copy it manually')})}
+boot();
+</script></body></html>
